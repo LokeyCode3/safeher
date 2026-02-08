@@ -1,30 +1,49 @@
 import React, { useState, useEffect } from 'react';
-import Map, { Marker, Popup, NavigationControl, GeolocateControl } from 'react-map-gl';
-import 'mapbox-gl/dist/mapbox-gl.css';
+import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css';
+import L from 'leaflet';
 import api from '../services/api';
-import { ArrowLeft, MapPin, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, AlertTriangle } from 'lucide-react';
 import { Link } from 'react-router-dom';
+
+// Fix Leaflet's default icon path issues with Vite/Webpack
+import icon from 'leaflet/dist/images/marker-icon.png';
+import iconShadow from 'leaflet/dist/images/marker-shadow.png';
+
+let DefaultIcon = L.icon({
+    iconUrl: icon,
+    shadowUrl: iconShadow,
+    iconSize: [25, 41],
+    iconAnchor: [12, 41],
+    popupAnchor: [1, -34],
+});
+
+L.Marker.prototype.options.icon = DefaultIcon;
+
+// Component to recenter map when viewState changes
+const RecenterMap = ({ lat, lng, zoom }) => {
+  const map = useMap();
+  useEffect(() => {
+    map.setView([lat, lng], zoom);
+  }, [lat, lng, zoom, map]);
+  return null;
+};
 
 const SafetyMap = () => {
   const [viewState, setViewState] = useState({
     latitude: 40.7128,
     longitude: -74.0060,
-    zoom: 12
+    zoom: 13
   });
   const [reports, setReports] = useState([]);
   const [riskLevel, setRiskLevel] = useState('Low');
-  const [selectedReport, setSelectedReport] = useState(null);
   
-  // You can get a free token from Mapbox.com
-  const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN;
-
   useEffect(() => {
     fetchReports();
     // Try to get user location
     if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition((pos) => {
             setViewState({
-                ...viewState,
                 latitude: pos.coords.latitude,
                 longitude: pos.coords.longitude,
                 zoom: 14
@@ -36,26 +55,15 @@ const SafetyMap = () => {
   const fetchReports = async () => {
     try {
       const res = await api.get('/reports');
-      // Handle new response format { reports, meta }
       if (res.data.reports) {
           setReports(res.data.reports);
           setRiskLevel(res.data.meta?.riskLevel || 'Low');
       } else {
-          // Fallback for array format
           setReports(res.data);
       }
     } catch (error) {
       console.error('Error fetching reports:', error);
     }
-  };
-
-  const getSeverityColor = (severity) => {
-      switch(severity) {
-          case 'high': return 'text-red-600';
-          case 'medium': return 'text-orange-500';
-          case 'low': return 'text-yellow-500';
-          default: return 'text-blue-500';
-      }
   };
 
   const getRiskColor = (level) => {
@@ -66,34 +74,9 @@ const SafetyMap = () => {
       }
   };
 
-  if (!MAPBOX_TOKEN) {
-      return (
-          <div className="min-h-screen flex flex-col items-center justify-center p-4 text-center">
-              <Link to="/" className="absolute top-4 left-4 text-gray-600"><ArrowLeft /></Link>
-              <h2 className="text-xl font-bold mb-2">Mapbox Token Missing</h2>
-              <p className="max-w-md text-gray-600">
-                  To view the Safety Map, please add your Mapbox Access Token to the <code className="bg-gray-200 p-1 rounded">.env.local</code> file in the client directory as <code className="bg-gray-200 p-1 rounded">VITE_MAPBOX_TOKEN=your_token_here</code>.
-              </p>
-              <div className="mt-8 w-full max-w-md bg-gray-100 p-4 rounded text-left">
-                  <h3 className="font-bold mb-2">Recent Reports (List View):</h3>
-                  {reports.length === 0 ? <p>No reports found.</p> : (
-                      <ul className="space-y-2">
-                          {reports.map(r => (
-                              <li key={r._id} className="bg-white p-2 rounded shadow">
-                                  <span className={`font-bold uppercase text-xs ${getSeverityColor(r.severity)}`}>{r.severity}</span>
-                                  <p className="text-sm">{r.description}</p>
-                              </li>
-                          ))}
-                      </ul>
-                  )}
-              </div>
-          </div>
-      );
-  }
-
   return (
-    <div className="h-screen w-full relative">
-      <div className="absolute top-4 left-4 z-10 flex flex-col gap-2">
+    <div className="h-screen w-full relative z-0">
+      <div className="absolute top-4 left-4 z-[1000] flex flex-col gap-2">
         <Link to="/" className="bg-white p-2 rounded shadow text-gray-600 flex items-center justify-center w-10 h-10 hover:bg-gray-50">
             <ArrowLeft size={20} />
         </Link>
@@ -108,57 +91,46 @@ const SafetyMap = () => {
         </div>
       </div>
 
-      <Map
-        {...viewState}
-        onMove={evt => setViewState(evt.viewState)}
-        style={{width: '100%', height: '100%'}}
-        mapStyle="mapbox://styles/mapbox/streets-v11"
-        mapboxAccessToken={MAPBOX_TOKEN}
+      <MapContainer 
+        center={[viewState.latitude, viewState.longitude]} 
+        zoom={viewState.zoom} 
+        style={{ height: "100%", width: "100%" }}
+        zoomControl={false}
       >
-        <GeolocateControl position="top-right" />
-        <NavigationControl position="top-right" />
+        <RecenterMap lat={viewState.latitude} lng={viewState.longitude} zoom={viewState.zoom} />
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+        
+        {/* User Location Marker (Optional: Different Color) */}
+        {/* We could add a specific marker for "You are here" if needed, but for now we just center */}
 
         {reports.map(report => (
-          <Marker
-            key={report._id}
-            latitude={report.location.lat}
-            longitude={report.location.lng}
-            anchor="bottom"
-            onClick={e => {
-              e.originalEvent.stopPropagation();
-              setSelectedReport(report);
-            }}
+          <Marker 
+            key={report._id} 
+            position={[report.location.lat, report.location.lng]}
           >
-            <MapPin className={`${getSeverityColor(report.severity)} filter drop-shadow-md cursor-pointer hover:scale-110 transition-transform`} size={30} fill="currentColor" />
+            <Popup>
+              <div className="p-1 min-w-[200px]">
+                <div className="flex justify-between items-start mb-1">
+                    <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded ${
+                        report.severity === 'high' ? 'bg-red-100 text-red-800' : 
+                        report.severity === 'medium' ? 'bg-orange-100 text-orange-800' : 'bg-yellow-100 text-yellow-800'
+                    }`}>
+                        {report.severity} Severity
+                    </span>
+                    <span className="text-xs text-gray-500">{new Date(report.createdAt).toLocaleDateString()}</span>
+                </div>
+                <p className="text-sm text-gray-800 font-medium">{report.description}</p>
+                {report.location.address && (
+                    <p className="text-xs text-gray-500 mt-1">{report.location.address}</p>
+                )}
+              </div>
+            </Popup>
           </Marker>
         ))}
-
-        {selectedReport && (
-          <Popup
-            latitude={selectedReport.location.lat}
-            longitude={selectedReport.location.lng}
-            anchor="top"
-            onClose={() => setSelectedReport(null)}
-            closeOnClick={false}
-          >
-            <div className="p-1 min-w-[200px]">
-              <div className="flex justify-between items-start mb-1">
-                  <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded ${
-                      selectedReport.severity === 'high' ? 'bg-red-100 text-red-800' : 
-                      selectedReport.severity === 'medium' ? 'bg-orange-100 text-orange-800' : 'bg-yellow-100 text-yellow-800'
-                  }`}>
-                      {selectedReport.severity} Severity
-                  </span>
-                  <span className="text-xs text-gray-500">{new Date(selectedReport.createdAt).toLocaleDateString()}</span>
-              </div>
-              <p className="text-sm text-gray-800 font-medium">{selectedReport.description}</p>
-              {selectedReport.location.address && (
-                  <p className="text-xs text-gray-500 mt-1">{selectedReport.location.address}</p>
-              )}
-            </div>
-          </Popup>
-        )}
-      </Map>
+      </MapContainer>
     </div>
   );
 };

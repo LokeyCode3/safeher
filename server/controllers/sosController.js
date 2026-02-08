@@ -9,7 +9,7 @@ const { sendPushNotification } = require('../services/pushService');
 const createSOS = async (req, res) => {
   console.log('createSOS called');
   try {
-    const { lat, lng } = req.body;
+    let { lat, lng } = req.body;
     console.log(`SOS Request from user ${req.user._id} at ${lat}, ${lng}`);
     
     // Check if there is already an active SOS
@@ -19,9 +19,14 @@ const createSOS = async (req, res) => {
       return res.status(400).json({ message: 'An SOS session is already active.' });
     }
 
+    const locations = [];
+    if (lat !== undefined && lng !== undefined && lat !== null && lng !== null) {
+        locations.push({ lat, lng });
+    }
+
     const sos = await SOS.create({
       userId: req.user._id,
-      locations: [{ lat, lng }]
+      locations: locations
     });
     console.log('SOS created:', sos._id);
 
@@ -43,8 +48,15 @@ const createSOS = async (req, res) => {
     console.log(`Found ${contacts.length} contacts for user ${user.name}`);
 
     if (contacts.length > 0) {
-      const mapLink = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
-      const messageBody = `SOS! ${user.name} needs help. Live location: ${mapLink}. Track here: http://localhost:5173/sos/${sos._id}`;
+      let mapLink = "Location Unavailable";
+      let messageBody = `SOS! ${user.name} needs help. Track here: http://localhost:5173/sos/${sos._id}`;
+      let emailHtml = `<p>SOS! <strong>${user.name}</strong> needs help.</p><p>Track realtime: <a href="http://localhost:5173/sos/${sos._id}">SafeHer Dashboard</a></p>`;
+
+      if (locations.length > 0) {
+          mapLink = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+          messageBody = `SOS! ${user.name} needs help. Live location: ${mapLink}. Track here: http://localhost:5173/sos/${sos._id}`;
+          emailHtml = `<p>SOS! <strong>${user.name}</strong> needs help.</p><p>Live location: <a href="${mapLink}">Google Maps</a></p><p>Track realtime: <a href="http://localhost:5173/sos/${sos._id}">SafeHer Dashboard</a></p>`;
+      }
 
       // Use Promise.all to handle notifications in parallel and log results
       const notificationPromises = contacts.map(async (contact) => {
@@ -64,7 +76,7 @@ const createSOS = async (req, res) => {
                 contact.email,
                 `SOS Alert from ${user.name}`,
                 messageBody,
-                `<p>SOS! <strong>${user.name}</strong> needs help.</p><p>Live location: <a href="${mapLink}">Google Maps</a></p><p>Track realtime: <a href="http://localhost:5173/sos/${sos._id}">SafeHer Dashboard</a></p>`
+                emailHtml
             );
             logs.push({ channel: 'email', contact: contact.email });
             }
@@ -75,7 +87,7 @@ const createSOS = async (req, res) => {
                 contact.fcmToken,
                 'SOS Alert!',
                 `${user.name} has triggered an SOS!`,
-                { sosId: sos._id.toString(), lat: lat.toString(), lng: lng.toString() }
+                { sosId: sos._id.toString(), lat: (lat || '').toString(), lng: (lng || '').toString() }
             );
             logs.push({ channel: 'push', contact: contact.fcmToken });
             }

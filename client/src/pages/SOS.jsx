@@ -96,26 +96,41 @@ const SOS = () => {
 
     try {
         let position;
+        let lat = null;
+        let lng = null;
+
         try {
             // Try high accuracy first
             console.log("Trying high accuracy geolocation...");
             position = await getPosition({ enableHighAccuracy: true, timeout: 5000, maximumAge: 0 });
         } catch (highAccuracyErr) {
             console.warn("High accuracy geolocation failed, trying low accuracy...", highAccuracyErr);
-            // Fallback to low accuracy
-            position = await getPosition({ enableHighAccuracy: false, timeout: 10000, maximumAge: 0 });
+            try {
+                 // Fallback to low accuracy
+                 position = await getPosition({ enableHighAccuracy: false, timeout: 10000, maximumAge: 0 });
+            } catch (lowAccuracyErr) {
+                 console.warn("Low accuracy geolocation failed", lowAccuracyErr);
+                 // Proceed without location
+            }
         }
 
-        console.log("Location obtained:", position.coords);
-        const { latitude, longitude } = position.coords;
+        if (position && position.coords) {
+             console.log("Location obtained:", position.coords);
+             lat = position.coords.latitude;
+             lng = position.coords.longitude;
+        } else {
+             console.warn("Proceeding with SOS without location.");
+        }
         
         console.log("Sending SOS request...");
-        const res = await api.post('/sos', { lat: latitude, lng: longitude });
+        const res = await api.post('/sos', { lat, lng });
         console.log("SOS created:", res.data);
         
         setSosId(res.data._id);
         setIsActive(true);
-        startTracking(res.data._id);
+        if (lat && lng) {
+            startTracking(res.data._id);
+        }
         
     } catch (err) {
         console.error("SOS Start Error:", err);

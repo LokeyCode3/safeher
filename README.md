@@ -7,8 +7,13 @@ SafeHer is a full-stack web application designed to help women stay safe by prov
 *   **One-Tap SOS**: Triggers emergency flow, shares live location.
 *   **Multi-Channel Notifications**: SMS (Twilio), WhatsApp (Twilio), Email (Nodemailer), Push (Firebase).
 *   **Trusted Contacts**: Manage up to 5 emergency contacts.
-*   **Safety Map**: View and report unsafe incidents.
+*   **Safety Map**: View and report unsafe incidents (Powered by Leaflet/OpenStreetMap).
 *   **Live Tracking**: Real-time location updates via Socket.IO.
+
+## Recent Updates
+*   **Mapbox Removed**: Replaced with **Leaflet** & **OpenStreetMap** (free, no token required).
+*   **SOS Fallback**: SOS alerts now work even if GPS/Location services fail (sends alert without coordinates).
+*   **Bug Fixes**: Resolved SOS startup crashes and improved geolocation error handling.
 
 ## Tech Stack
 *   **Frontend**: React, Vite, Tailwind CSS
